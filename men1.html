@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>خمّن رقم النرد</title>
+<meta name="claude:search" content="لعبة نرد أسماء ثلاثي الأبعاد: يدخل اللاعب ستة أسماء أو صور ويخمّن من سيظهر خلال مدة يحددها، ثم يرى عدد مرات ظهور كل اسم. A timed name dice guessing game.">
+<style>
+:root{--bg:#146b4a;--ink:#fff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0c3d2b;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0c3d2b;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,Tahoma,sans-serif;text-align:center}
+main{max-width:380px;margin:auto;padding:16px;overflow:hidden}
+h1{font-size:1.4rem;margin:4px 0}
+.scene{height:240px;display:grid;place-items:center;perspective:700px;direction:ltr}
+#die{width:110px;height:110px;position:relative;transform-style:preserve-3d;transition:transform 1.2s cubic-bezier(.15,.7,.2,1);transform:rotateX(-20deg) rotateY(-30deg)}
+.face{position:absolute;inset:0;background:#fffaf0;border:1px solid #c9c2b0;border-radius:16px;display:grid;place-items:center;color:#1b1b1b;font-size:1.4rem;font-weight:700;overflow-wrap:anywhere;padding:4px}
+#dur,#start{font:inherit;padding:8px 16px;border-radius:20px;border:0}
+#start{background:#ffc928;color:#1b1b1b;font-weight:700}
+#msg{min-height:1.6em;font-weight:700}
+#nums{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+#nums button{font:700 1.5rem system-ui;padding:12px;border:0;border-radius:12px;background:#fffaf0;color:#1b1b1b;cursor:pointer}
+#nums button.picked{background:#ffc928}
+#nums button:disabled{cursor:wait}
+button:focus-visible{outline:3px solid #ffc928;outline-offset:2px}
+@media(prefers-reduced-motion:reduce){#die{transition:none}}
+</style>
+</head>
+<body>
+<main>
+<h1>خمّن من سيظهر</h1>
+<div id="inputs" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px"></div>
+<p>النقاط: <b id="win">0</b> | الوقت: <b id="time">60</b> | الأفضل: <b id="best">0</b></p>
+<label>المدة بالثواني: <input id="dur" type="number" min="10" max="600" value="60" style="font:inherit;width:70px;padding:6px;border-radius:8px;border:0"></label>
+<button id="start">ابدأ اللعب</button>
+<div class="scene"><div id="die"></div></div>
+<p id="msg" aria-live="polite">أدخل أسماء أو صوراً ثم اضغط «ابدأ اللعب»</p>
+<div id="nums"></div>
+<div id="result" style="margin-top:14px;line-height:2"></div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const names=["؟","؟","؟","؟","؟","؟"];
+const place=["","rotateY(90deg)","rotateX(90deg)","rotateX(-90deg)","rotateY(-90deg)","rotateY(180deg)"];
+const show=[[0,0],[0,-90],[-90,0],[90,0],[0,90],[0,180]];
+names.forEach((name,i)=>{
+  const f=document.createElement("div");
+  f.className="face";f.style.transform=place[i]+" translateZ(55px)";
+  f.textContent=name;
+  $("die").append(f);
+});
+let score=0,turns=0,time=0,timer,pending,best={};
+try{best=JSON.parse(localStorage.getItem("familyBest"))||{}}catch(e){}
+const buttons=names.map((name,i)=>{
+  const n=i+1;
+  const b=document.createElement("button");
+  b.textContent=name;b.disabled=true;b.onclick=()=>play(n,b);
+  $("nums").append(b);return b;
+});
+function play(guess,btn){
+  buttons.forEach(b=>{b.disabled=true;b.className=""});
+  btn.className="picked";
+  const r=Math.floor(Math.random()*6);
+  turns+=3;
+  const [x,y]=show[r];
+  // ميل خفيف حتى يظهر النرد مجسماً
+  $("die").style.transform=`rotateX(-12deg) rotateY(-15deg) rotateX(${x+turns*360}deg) rotateY(${y+turns*360}deg)`;
+  $("msg").textContent="النرد يدور…";
+  pending=setTimeout(()=>{
+    const ok=guess===r+1;if(ok)score+=10;
+    counts[r]++;
+    $("win").textContent=score;
+    $("msg").textContent=ok?"أحسنت! +10 نقاط: "+names[r]:"ظهر: "+names[r]+"، حاول مرة أخرى";
+    buttons.forEach(b=>b.disabled=false);
+  },1300);
+}
+function showBest(){$("best").textContent=best[$("dur").value]||0}
+$("dur").onchange=()=>{$("time").textContent=$("dur").value;showBest()};
+let counts=[0,0,0,0,0,0];
+const imgs=[],files=[];
+const inputs=names.map((name,i)=>{
+  const x=document.createElement("input");
+  x.placeholder="الاسم "+(i+1);x.maxLength=12;x.setAttribute("aria-label","الاسم "+(i+1));
+  x.style.cssText="font:inherit;width:100%;padding:7px;text-align:center;border-radius:8px;border:0";
+  const update=()=>{
+    names[i]=x.value.trim()||(imgs[i]?"صورة "+(i+1):name);
+    [$("die").children[i],buttons[i]].forEach((el,k)=>{
+      el.textContent="";
+      if(!imgs[i]){el.textContent=names[i];return}
+      const im=document.createElement("img");
+      im.src=imgs[i];im.alt=names[i];
+      im.style.cssText="width:100%;height:"+(k?"70px":"100%")+";min-height:0;object-fit:cover;border-radius:10px;display:block";
+      el.append(im);
+    });
+  };
+  x.oninput=update;
+  const file=document.createElement("input");
+  file.type="file";file.accept="image/*";file.setAttribute("aria-label","الصورة "+(i+1));
+  file.style.cssText="width:100%;font-size:.7rem;margin-top:3px";
+  file.onchange=()=>{
+    const f=file.files[0];if(!f)return;
+    const r=new FileReader();
+    r.onload=()=>{imgs[i]=r.result;update()};
+    r.readAsDataURL(f);
+  };
+  files.push(file);
+  const box=document.createElement("div");box.style.minWidth="0";
+  box.append(x,file);$("inputs").append(box);return x;
+});
+$("start").onclick=()=>{
+  const empty=inputs.find((x,i)=>!x.value.trim()&&!imgs[i]);
+  if(empty){$("msg").textContent="أدخل لكل وجه اسماً أو صورة أولاً";empty.focus();return}
+  counts=[0,0,0,0,0,0];$("result").textContent="";
+  [...inputs,...files].forEach(x=>x.disabled=true);
+  $("dur").value=Math.min(600,Math.max(10,Math.round(+$("dur").value)||60));
+  score=0;time=+$("dur").value;
+  $("win").textContent=0;$("time").textContent=time;
+  $("start").disabled=$("dur").disabled=true;
+  buttons.forEach(b=>{b.disabled=false;b.className=""});
+  $("msg").textContent="خمّن من سيظهر";
+  timer=setInterval(()=>{
+    $("time").textContent=--time;
+    if(time>0)return;
+    clearInterval(timer);clearTimeout(pending);
+    buttons.forEach(b=>b.disabled=true);
+    $("start").disabled=$("dur").disabled=false;
+    const d=$("dur").value;
+    if(score>(best[d]||0)){best[d]=score;try{localStorage.setItem("familyBest",JSON.stringify(best))}catch(e){}}
+    showBest();
+    [...inputs,...files].forEach(x=>x.disabled=false);
+    $("result").textContent="";
+    names.map((n,i)=>[n,counts[i],imgs[i]]).sort((a,b)=>b[1]-a[1]).forEach(([n,c,src])=>{
+      const row=document.createElement("div");
+      row.textContent=n+": عدد مرات الظهور "+c;
+      if(src){
+        const im=document.createElement("img");im.src=src;im.alt="";
+        im.style.cssText="width:36px;height:36px;object-fit:cover;border-radius:6px;vertical-align:middle;margin-inline-end:8px";
+        row.prepend(im);
+      }
+      $("result").append(row);
+    });
+    $("msg").textContent="انتهى الوقت! جمعت "+score+" نقطة";
+  },1000);
+};
+showBest();
+</script>
+</body>
+</html>
